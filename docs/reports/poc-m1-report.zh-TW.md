@@ -1,8 +1,8 @@
 # Agent Council：M1 雙 CLI PoC 報告
 
-狀態：進行中 · 2026-11-19 · 對應 [M1 雙 CLI PoC 計畫](../plans/poc-plan-m1.zh-TW.md)（2026-11-10 草案）與規格 v0.6
+狀態：進行中 · 2026-11-30 · 對應 [M1 雙 CLI PoC 計畫](../plans/poc-plan-m1.zh-TW.md)（2026-11-10 草案）與規格 v0.6；維護者於 2026-11-30 延長 M1 時限，繼續 PoC-14 與整合測試。
 
-目前已填：環境紀錄、PoC-04 與 PoC-06（M1-2），PoC-15 的 Claude 與 Codex 部分（M1-3），以及 PoC-13（M1-4 的 Claude 部分）。其餘各節的「待填」不代表任何結果。
+目前已填：環境紀錄、PoC-04 與 PoC-06（M1-2），PoC-15 的 Claude 與 Codex 部分（M1-3），以及 PoC-13 與 PoC-14（M1-4）。PoC-14 已完成實測，待獨立 Claude 審查；整體 M1 尚未完成。其餘各節的「待填」不代表任何結果。
 
 ## 1. 填寫規則
 
@@ -41,7 +41,7 @@
 | PoC-05 用量上限的回報 | 待填 | | |
 | PoC-06 headless 不卡在核准提示 | 通過。Claude、Codex 的部分均通過。 | 2026-11-15 | Codex 讀檔不需人介入，patch 寫入請求被拒後指令會結束，符合計畫第 5 節的通過條件；直接工具名稱、精確目標及不經 shell 的路徑仍列為限制。adapter 須同時檢查 JSONL、stderr 與 repo 比對。 |
 | PoC-13 投遞到 Claude Code 的既有 session | 通過 | 2026-11-19 | `asyncRewake` 不需要開發用旗標，能讓 idle 的 session 收到訊息並開始新的回合。hooks 注入在 idle 時送不進去。自訂 Channels 需要開發用旗標與人工確認，而且訊息不一定被執行。每個案例只測一次。 |
-| PoC-14 `codex queue` 投遞到既有 session | 待填 | | |
+| PoC-14 `codex queue` 投遞到既有 session | 通過；待獨立 Claude 審查。 | 2026-11-30 | 0.172.0、daemon 存在且使用 `--resume` 時，idle、忙碌、未載入均送達並有 ACK 回合證據。daemon 不存在時仍回傳 0，但警告無法恢復 session，未觀察到開始工作；adapter 必須分開記錄入列與開始。每種狀態只投遞一次。 |
 | PoC-15 跨廠商的唯讀審查 | 通過。Claude、Codex 的部分均通過。 | 2026-11-16（Claude）、2026-11-17（Codex） | 兩邊三次輸出均符合格式且找到三個已知問題；Codex 觀察到暫存檔寫入被拒且 repo 前後相同，依維護者審查後決定記為通過。未取得 harness 回報的工具與權限清單仍列為限制；兩邊均未證明所有通道唯讀。 |
 | 整合測試：兩家 CLI 的問答往返 | 待填 | | |
 
@@ -357,23 +357,70 @@
 
 ### PoC-14：`codex queue` 投遞到既有 session
 
-- 執行日期與 CLI 版本：待填
-- 與計畫的差異（旗標、步驟）：待填
-- 實際執行的指令（已移除敏感資料）：待填
-- 結束碼：待填
-- 輸出的格式：待填
+- 執行依據：Issue #14 的 Codex Task；規格 v0.6 的 FR-22、D-25 與 PoC-14；M1 計畫 2026-11-10 草案第 3 節及 PoC-14。任務實作基準為 `03fed5ae7580cfe82e4e11b17c8d294b7159c4b4`。沿用 M1 的狀態區分，不將測試紀錄定為正式 adapter schema。
+- 執行日期與環境：2026-11-30，macOS 27.2.1（build 26B131）、arm64。被測 CLI 是 Homebrew 安裝的 `codex-cli 0.172.0`。版本、根指令與 queue 的 help 均在這個安裝上取得，三次結束碼皆為 0。managed daemon 也回報 0.172.0，其執行檔與被測 CLI 的 SHA-256 相同；四次投遞各自保存 CLI 的 SHA-256。
+- 登入與模型：維護者在專用 `CODEX_HOME` 以官方流程完成訂閱登入；`codex login status` 結束碼 0，輸出 `Logged in using ChatGPT`。子程序只傳入必要環境變數及測試位置，不繼承 API key、access-token 變數或主代理身分；未讀取或複製既有憑證。指定模型 `gpt-6.1-sol`、reasoning effort `medium`；native thread metadata 與 turn context 回報相同設定，後端實際執行的模型版本未獨立觀察。turn context 記錄 `read-only` 與 `approval_policy=never`。
+- 與計畫的差異（旗標、步驟）：
+  - 實際語法是 `--thread <session UUID 或完整名稱> --message <文字>`，本次固定使用原 session 的完整 UUID。四次都加 `--resume`；未比較不加此旗標的行為。help 已明示恢復失敗仍可能回傳成功。
+  - 維護者先同意寫入位置、最多 8 個模型回合、模型與終端機操作。測試 repo、獨立登入／session／daemon 狀態及原始紀錄都在 `<repo>/poc/local/poc-14/`；CLI 另使用作業系統暫存位置。測試 repo 無 remote，fixture 初始 commit 為 `6cc46aa598a7a63957485d087a787c39c386e0cc`，未修改共用測試 repo。
+  - 被測互動 session 由維護者在終端機啟動。初版包裝腳本額外加了 `--strict-config`，使此版本使用內嵌伺服器；移除該旗標後重新開啟原 session，四次 queue 都在修正後執行。[0.172.0 的啟動選擇原始碼](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/tui/src/daemon_startup.rs) 支持這個旗標的影響。
+  - 準備時，維護者回報兩次重開因其他程式佔用而唯讀，關閉佔用程式後恢復；另開過未輸入訊息的空白對話並退出，最後誤貼狀態回報而多了一回合。投遞前已由 native 介面確認原 session 是唯一載入的 thread、狀態為 idle；誤貼回合只有文字回覆，未執行工具。這些均排除於四個投遞案例之外。
+  - 退出 TUI 後，daemon 仍保留 thread 為 idle。未載入案例先對原測試 session 執行官方 `archive` 再 `unarchive`，兩次結束碼皆為 0，保留並還原對話；native 讀回確認 `notLoaded` 後才投遞。
+  - daemon 的首次啟動被主代理沙箱禁止 `ps` 而失敗。確認前次程序已不存在後，才於獲准的主機執行路徑啟動。觀察程式也曾因 socket 權限及錯用換行 JSON 而失敗；修正為公開 Unix socket 的 WebSocket 傳輸後，在允許連線的路徑讀取。失敗紀錄保留，未當成 queue 測試。
+  - 服務不存在案例的首次準備腳本誤以為 `daemon version` 會提供 PID，檢查因此停止；當時沒有 stop 或投遞。修正為核對實際提供的 socket、執行檔路徑、版本及檔案雜湊，再以新的準備紀錄執行；原紀錄未覆寫。
+- 實際執行的指令（已移除敏感資料）：`<codex>` 均指同一套固定安裝；所有執行程序均指定上述測試專用 `CODEX_HOME` 與 `CODEX_SQLITE_HOME`。
+
+  ```text
+  <codex> --help
+  <codex> --version
+  <codex> queue --help
+  <codex> login status
+  <codex> app-server daemon start|version|stop
+  <codex> --cd <testrepo> --no-alt-screen --model gpt-6.1-sol --sandbox read-only --ask-for-approval never
+  <codex> --cd <testrepo> --no-alt-screen --model gpt-6.1-sol --sandbox read-only --ask-for-approval never resume <session UUID>
+  <codex> archive <session UUID>
+  <codex> unarchive <session UUID>
+  <codex> queue --thread <session UUID> --message "PoC-14: do not use tools; reply exactly ACK POC14-<STATE>" --resume
+  <codex> app-server generate-json-schema --out <repo>/poc/local/poc-14/schema
+  <codex> app-server proxy --sock <測試專用 socket>
+  ```
+
+  - 上列各子命令第一次使用前均取得同安裝的 `--help`；`STATE` 依次為 `IDLE`、`BUSY`、`UNLOADED`、`NO-DAEMON`。觀察程式只呼叫 `initialize`、`thread/loaded/list`、`thread/list`、`thread/read` 與 `thread/turns/list`，不以 resume 或新回合來觀察狀態；其 schema 由被測 CLI 產生。
+  - 忙碌提示要求只在前景執行一次 `python3 -c "import time; time.sleep(45)"`，結束後回覆 `DONE POC14-BUSY`。程式讀到 native 狀態為 active、回合為 inProgress 後才投遞；此時模型尚未開始等待指令。後續 commandExecution 記錄該指令結束碼 0、耗時 45019 ms。
+- 結束碼與輸出格式：四次 queue 的結束碼各為 0，均保存獨立的 stdout、stderr 與 JSON 程序紀錄（含時間及實際 argv）。stdout 為 `Queued message <訊息 ID> for thread <session UUID>.`。前三次 stderr 為空；服務不存在時另有恢復失敗警告。native 讀回為 JSON，原始請求／回應另存 JSONL。這些含識別資料的原始檔只留在本機，不直接公開。
 - 觀察與證據：
 
   | session 狀態 | 結束碼 | 輸出 | 訊息是否送達 | 是否開始工作，以及判定方式 |
   | --- | --- | --- | --- | --- |
-  | idle | 待填 | 待填 | 待填 | 待填 |
-  | 忙碌 | 待填 | 待填 | 待填 | 待填 |
-  | 未載入 | 待填 | 待填 | 待填 | 待填 |
-  | 背景服務不存在 | 待填 | 待填 | 待填 | 待填 |
+  | idle | 0 | stdout 回報入列；stderr 空。 | 是。native 回合含原測試訊息與對應 ACK。 | 是。投遞前為 idle；投遞後的新回合完成並回覆 `ACK POC14-IDLE`。 |
+  | 忙碌 | 0 | stdout 回報入列；stderr 空。 | 是。原工作結束後，下一個回合收到測試訊息。 | 是。原回合先回覆 `DONE POC14-BUSY`；新回合才回覆 `ACK POC14-BUSY`。維護者也回報看到 ACK。 |
+  | 未載入 | 0 | stdout 回報入列；stderr 空。 | 是。native 回合含原測試訊息與對應 ACK。 | 是。投遞前為 notLoaded；`--resume` 後出現新的完成回合，回覆 `ACK POC14-UNLOADED`，讀回為 idle。 |
+  | 背景服務不存在 | 0 | stdout 回報入列；stderr 警告 `message was queued, but could not resume thread`，並要求啟動 daemon 或指定 remote server。 | CLI 回報已入列；未觀察到送達執行中的 session。 | 未觀察到。stop 結束碼 0；投遞前後的 daemon version 均為 1、socket 不存在；10 秒後仍無 daemon，原 thread 沒有新增 task_started／task_complete，最後回覆仍為前一案例的 ACK。 |
 
-- 結論（通過、部分通過、不通過）：待填
-- 對規格的影響：待填
-- 限制與未驗證事項：待填
+  - 以下時間均為 2026-11-30 UTC。開始／完成以 native turn 的秒級時間記錄；忙碌案例另以原始事件核對順序。
+
+    | 狀態 | queue 程序開始 | ACK 回合開始 | ACK 回合完成 |
+    | --- | --- | --- | --- |
+    | idle | 07:32:10.810 | 07:32:10 | 07:32:12 |
+    | 忙碌 | 08:31:19.706 | 08:32:14 | 08:32:16 |
+    | 未載入 | 08:40:31.855 | 08:40:31 | 08:40:38 |
+    | 背景服務不存在 | 08:44:12.308 | 10 秒觀察內未出現 | 10 秒觀察內未出現 |
+
+  - 忙碌案例：08:31:18.307 原工作開始，08:32:14.694 完成；ACK 回合於 08:32:14.710 開始，08:32:16.087 完成。queue 的結束碼與畫面回報之外，另有這組回合邊界與訊息內容作為 FR-22 證據。
+  - 四種狀態各投遞一次，沒有重送。共觀察到 6 個模型回合：READY、誤貼狀態回報、idle ACK、忙碌原工作、忙碌 ACK、未載入 ACK。服務不存在案例沒有新增模型回合。未觀察到用量上限；沒有為此耗盡用量。
+- 結論（通過、部分通過、不通過）：通過。符合計畫的通過條件：idle 與忙碌兩種狀態都送達，且可用 native 訊息內容、回合狀態與開始／完成時間確認工作。這個結論限於本次 0.172.0、同機、單一 session、daemon 存在且加 `--resume` 的條件；服務不存在時沒有自動開始工作。
+- 對規格的影響（提議，待 M2 決定）：
+  - 端點能力矩陣第 5 節可記為：已驗證 0.172.0 的 queue 配合 daemon 與 `--resume` 能投遞／恢復；需把 daemon 是否存在、thread 是否載入與原工作是否完成分開處理。
+  - FR-22、D-25：程序成功、入列回報、送達與開始是不同事實。服務不存在的案例雖回傳 0，仍有恢復失敗警告。adapter 應保存 stdout、stderr 與結束碼，再用 native 事件及對應訊息確認工作，不能只看 queue 成功或 thread 已載入。
+  - 忙碌時的訊息在原工作完成後才開始下一回合。本次沒有測到插入原工作中途執行；不可將此結果宣稱為立即打斷或任意排程保證。
+  - FR-24：本次沒有重送測試，不能推定去重能力。服務不存在時先保留原入列紀錄並查明狀態，不因恢復失敗就重送；自動啟動服務或改用 `codex exec` 的恢復流程尚待另行驗證。
+- 限制與交接：
+  - 每個狀態只有一次樣本；只用一個模型設定、一個原 session 及短 ACK。沒有測多 session 同時投遞、長訊息、重複訊息、取消、重試、服務啟動後如何消費最後一則訊息，或 daemon 自動啟動的其他設定。
+  - 服務不存在的觀察窗為 10 秒；只能說這段時間內未開始，不能宣稱永久遺失。交付時測試 daemon 保持停止，最後一則訊息仍以 CLI 入列回報列為待查；未重新開啟 thread 或重送來消除這個負面案例。
+  - native thread metadata 與 turn context 是 harness 設定／事件證據，不能獨立證明後端實際使用的模型。原始 rollout 也由同一 harness 產生，不是獨立的後端遙測。
+  - 程式在 `poc/poc-14/`，全部是 M1 用完即丟的測試程式。`test_queue_once.py` 的離線測試涵蓋非零結束碼、逾時、啟動失敗與既有輸出保護；離線通過不算 CLI 能力證據。測試 repo 在實測後仍無修改。
+  - 本機證據在 `poc/local/poc-14/`：同安裝的版本／help、每次投遞的三份原始紀錄、native 狀態快照、回合事件與準備失敗均保留。公開內容已以佔位符替換私人路徑與 session／訊息識別資料。
+  - 本節由 Codex Writer 整理；獨立 Claude 審查與 merge 前的 Security Diff Scan 尚待交接，未將 Writer 自查當作獨立審查。
 
 ### PoC-15：跨廠商的唯讀審查
 
