@@ -11,6 +11,8 @@ import sys
 import time
 
 from queue_once import capture
+from observe_rollout import observe as observe_rollout
+from assess import assess
 from terminal import CLI, LOCAL
 
 
@@ -64,6 +66,7 @@ def main():
              "evidence": str(directory.relative_to(LOCAL) / "version-absent.stderr")}
     (directory / "absence.json").write_text(json.dumps(proof, indent=2) + "\n")
     print(json.dumps(proof), flush=True)
+    observe_rollout("no-daemon-before")
     result = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("queue_once.py")),
                              "--codex", CLI, "--codex-home", str(home),
                              "--test-repo", str(repo), "--state", "no-daemon",
@@ -73,7 +76,11 @@ def main():
     observed = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("observe.py")),
                                "no-daemon-after", "--thread", target], check=False)
     capture(args + ["version"], directory, "version-after", env, repo, 15)
-    return result.returncode or observed.returncode
+    observe_rollout("no-daemon-final")
+    assessment = assess("no-daemon", setup=str(directory.relative_to(LOCAL)))
+    print(assessment.relative_to(LOCAL), flush=True)
+    # Socket failure is expected here; it is retained, not treated as a successful read.
+    return result.returncode
 
 
 if __name__ == "__main__":

@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-import time
 
 from terminal import CLI, LOCAL
 
@@ -30,10 +29,14 @@ def main():
                             check=False)
     print("The one busy delivery attempt has finished; retaining its actual result.", flush=True)
     # Observe independently even if delivery failed. Never retry the message.
-    time.sleep(50)
     observed = subprocess.run([sys.executable, "-B", str(directory / "observe.py"),
-                               "busy-after", "--thread", target], check=False)
-    return result.returncode or observed.returncode
+                               "busy-after", "--thread", target,
+                               "--wait-ack", "ACK POC14-BUSY"], check=False)
+    if result.returncode or observed.returncode:
+        return result.returncode or observed.returncode
+    return subprocess.run([sys.executable, "-B", str(directory / "assess.py"),
+                           "busy", "--snapshot", "observations/busy-after/snapshot.json"],
+                          check=False).returncode
 
 
 if __name__ == "__main__":

@@ -27,9 +27,12 @@ def main():
     parser.add_argument("--thread", help="Canonical UUID from the native list response")
     parser.add_argument("--wait-active", action="store_true",
                         help="Wait up to 180 seconds for this thread to become active")
+    parser.add_argument("--wait-ack", help="Wait up to 180 seconds for a completed ACK and idle thread")
     args = parser.parse_args()
-    if args.wait_active and not args.thread:
-        parser.error("--wait-active requires --thread")
+    if (args.wait_active or args.wait_ack) and not args.thread:
+        parser.error("waiting requires --thread")
+    if args.wait_active and args.wait_ack:
+        parser.error("select one waiting condition")
     if Path(args.label).name != args.label or args.label in (".", ".."):
         parser.error("label must be one directory name")
     home = LOCAL / "codex-home"
@@ -154,13 +157,19 @@ def main():
                 deadline = time.monotonic() + 180
                 while True:
                     current = request("thread/read", {"threadId": args.thread, "includeTurns": False})
-                    if not args.wait_active or current["thread"]["status"]["type"] == "active":
+                    turns = request("thread/turns/list", {"threadId": args.thread,
+                                                       "limit": 10, "itemsView": "full"})
+                    state = current["thread"]["status"]["type"]
+                    acknowledged = any(t["status"] == "completed" and
+                                       any(i.get("text") == args.wait_ack for i in t.get("items", []))
+                                       for t in turns["data"])
+                    if ((args.wait_active and state == "active") or
+                        (args.wait_ack and state == "idle" and acknowledged) or
+                        (not args.wait_active and not args.wait_ack)):
                         break
                     if time.monotonic() >= deadline:
-                        raise TimeoutError("target did not become active; no delivery performed")
+                        raise TimeoutError("requested observation condition was not reached")
                     time.sleep(2)
-                request("thread/turns/list", {"threadId": args.thread,
-                                             "limit": 10, "itemsView": "full"})
         except (OSError, RuntimeError, TimeoutError, ValueError) as exc:
             error = str(exc)
         finally:
