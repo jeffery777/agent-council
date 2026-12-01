@@ -4,7 +4,7 @@
 
 本目錄是 Issue #15 的 Claude Task：server、驅動程式與 Claude 這一側的註冊。Codex 這一側的註冊、往返的驗證與報告屬於 Codex Task。
 
-狀態：只以離線測試驗證過。**還沒有用真實的 CLI 執行過**；下方標為「未驗證」的項目要靠實測回答。
+狀態：離線測試之外，只以真實的 `claude` 執行過一個回合（2026-12-01，結果見「限制與未驗證事項」）。**Codex 這一側還沒有執行過**；下方標為「未驗證」的項目要靠實測回答。
 
 ## 內容
 
@@ -92,9 +92,14 @@ poc/integration/drive.py --db poc/local/integration/council.sqlite \
 
 ## 限制與未驗證事項
 
-- 兩家的 CLI 是否接受這個手寫的 HTTP MCP server，未驗證。PoC-13 只驗證過 Claude Code 接受手寫的 stdio server。
-- `participants.json` 中 `claude` 的旗標是依 `claude --help`（2.1.312）寫的，沒有實際執行過；`--tools ""` 搭配 `--allowedTools` 是否足以讓 MCP 工具可用，未驗證。
-- 主機設有 proxy 時，連到 `127.0.0.1` 的請求也可能被送往 proxy（離線測試中觀察到 Python 的 HTTP client 有這個行為）。驅動程式為 CLI 設定 `NO_PROXY` 與 `no_proxy`；兩家的 CLI 是否遵守，未驗證。
+- 2026-12-01 以 Claude Code 2.1.332、訂閱登入、模型 `claude-haiku-5-5` 執行過一個回合（一次樣本，維護者事前同意）。觀察到：
+  - server 收到 `initialize`，client 資訊是 Claude Code 2.1.332；Claude Code 接受這個手寫的 HTTP MCP server。
+  - `participants.json` 的旗標（依 2.1.312 的 `--help` 寫成）在 2.1.332 能啟動回合：`--tools ""` 搭配 `--allowedTools` 時，兩個 MCP 工具都被呼叫，CLI 的輸出沒有回報被拒絕的權限。內建工具是否真的關閉，這個回合沒有測到（固定提示本來就要求不使用其他工具）。
+  - 驅動程式的紀錄是 `started` 與 `completed` 都成立：server 先收到 `read_inbox`，再保存一則帶 `in_reply_to` 的回覆。CLI 的結束碼是 0，回報使用的模型是 `claude-haiku-5-5`。
+  - 回覆的內容是訊息要求的那一行，加上一句追問。追問是 `turn-prompt.md` 要求的；測試訊息寫的「只回覆一行」與它衝突，模型依固定提示回答（固定提示要求把訊息內容當作資料）。server 不檢查內容。
+  - 原始紀錄在本機的 `poc/local/integration/`，不進版控。
+- Codex 的 CLI 是否接受這個手寫的 HTTP MCP server，未驗證。
+- 主機設有 proxy 時，連到 `127.0.0.1` 的請求也可能被送往 proxy（離線測試中觀察到 Python 的 HTTP client 有這個行為）。驅動程式為 CLI 設定 `NO_PROXY` 與 `no_proxy`。上述那個回合中 Claude Code 連得上 server；但驅動程式只傳入少數環境變數，不包含 proxy 的設定，所以那個回合沒有測到 CLI 是否遵守 `NO_PROXY`。兩家的 CLI 在帶有 proxy 設定的環境下是否遵守，未驗證。
 - server 沒有身分驗證，任何本機行程都能讀寫訊息。參與者名稱由呼叫者自己填。這只適合單機的 PoC。
 - 計畫要求的四種情況（接收方 idle、忙碌、已關閉、server 重啟後）中，離線測試只涵蓋 server 重啟後訊息仍在。前三種要用到 PoC-13 與 PoC-14 的投遞機制，屬於 Codex Task 的驗證範圍。
 - 驅動程式一次只啟動一位參與者的一個回合；沒有自動輪替，也沒有重試。「接收方忙碌」的情況若要並行執行，要先處理上面提到的事件歸屬問題。
