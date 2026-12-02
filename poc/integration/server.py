@@ -107,6 +107,10 @@ class Store:
                     raise ToolError(f"in_reply_to names no message: {in_reply_to}")
                 if parent["recipient"] != sender:
                     raise ToolError("only the recipient of a message can answer it")
+                if parent["sender"] != recipient:
+                    # Checked before the duplicate rule: a misaddressed answer must not
+                    # become the one stored answer, or the asker never receives it.
+                    raise ToolError("an answer goes to the sender of the message it answers")
                 thread = parent["thread"]
                 first = self.db.execute("SELECT * FROM messages WHERE in_reply_to=? AND sender=?",
                                         (in_reply_to, sender)).fetchone()

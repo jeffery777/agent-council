@@ -33,13 +33,13 @@
 - 參數：`sender`、`recipient`、`body`（1 到 8000 個字元）；選填 `in_reply_to`、`message_id`。
 - 回傳：`{"id", "thread", "duplicate"}`。
 - 語意：
-  - 帶 `in_reply_to` 時，`sender` 必須是那則訊息的收件者。同一位參與者對同一則訊息只保存第一個回覆；之後的回覆不保存，回傳第一個回覆的 `id` 與 `duplicate: true`（FR-24）。
+  - 帶 `in_reply_to` 時，`sender` 必須是那則訊息的收件者，`recipient` 必須是那則訊息的寄件者。同一位參與者對同一則訊息只保存第一個回覆；之後的回覆不保存，回傳第一個回覆的 `id` 與 `duplicate: true`（FR-24）。
   - 帶 `message_id` 時，同一個 ID 重送不會保存第二次，回傳 `duplicate: true`。用於第一則訊息的重送。`message_id` 不可與 `in_reply_to` 同時使用。
   - `thread` 沿用被回覆訊息的 `thread`；第一則訊息的 `thread` 等於它的 `id`。
 
 ### 錯誤
 
-參數不符、未知的工具、回覆不存在的訊息、不是收件者卻回覆：以工具結果回報，`isError` 為 `true`，`content` 是一行說明；不保存任何訊息。未知的 JSON-RPC 方法回 `-32601`。請求必須帶 `Content-Length`，內容不可超過 1 MiB；不符時回 411 或 413。每個連線只處理一個請求，回應帶 `Connection: close`。
+參數不符、未知的工具、回覆不存在的訊息、不是收件者卻回覆、回覆的收件者不是原寄件者：以工具結果回報，`isError` 為 `true`，`content` 是一行說明；不保存任何訊息。未知的 JSON-RPC 方法回 `-32601`。請求必須帶 `Content-Length`，內容不可超過 1 MiB；不符時回 411 或 413。每個連線只處理一個請求，回應帶 `Connection: close`。
 
 ## 哪些事算證據（FR-22）
 

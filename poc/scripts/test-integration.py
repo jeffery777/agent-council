@@ -126,6 +126,20 @@ class ServerTest(Base):
         self.assertEqual((again["id"], again["duplicate"]), (first["id"], True))
         self.assertEqual(len(server.Store(self.db).rows("messages")), 2)
 
+    def test_an_answer_to_the_wrong_recipient_is_refused_and_can_be_corrected(self):
+        sent = self.ok("submit_message", {"sender": "claude", "recipient": "codex", "body": "q"})
+        reply = {"sender": "codex", "body": "a", "in_reply_to": sent["id"]}
+        for wrong in ("codex", "someone"):
+            self.assertTrue(self.tool("submit_message", {**reply, "recipient": wrong})["isError"])
+        inbox = self.ok("read_inbox", {"participant": "codex"})["messages"]
+        self.assertEqual([m["id"] for m in inbox], [sent["id"]])  # still pending
+        right = self.ok("submit_message", {**reply, "recipient": "claude"})
+        self.assertFalse(right["duplicate"])
+        self.assertTrue(self.ok("submit_message", {**reply, "recipient": "claude"})["duplicate"])
+        answers = self.ok("read_inbox", {"participant": "claude"})["messages"]
+        self.assertEqual([m["id"] for m in answers], [right["id"]])
+        self.assertEqual(len(server.Store(self.db).rows("messages")), 2)
+
     def test_resending_a_seed_with_the_same_id_is_not_stored_twice(self):
         seed = {"sender": "claude", "recipient": "codex", "body": "q", "message_id": "q1"}
         self.assertFalse(self.ok("submit_message", seed)["duplicate"])
