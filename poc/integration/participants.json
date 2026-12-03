@@ -1,0 +1,41 @@
+{
+  "claude": {
+    "version": [
+      "claude",
+      "--version"
+    ],
+    "argv": [
+      "claude",
+      "-p",
+      "--model",
+      "{model}",
+      "--output-format",
+      "json",
+      "--no-session-persistence",
+      "--mcp-config",
+      "{mcp_config}",
+      "--strict-mcp-config",
+      "--tools",
+      "",
+      "--allowedTools",
+      "mcp__council__read_inbox,mcp__council__submit_message",
+      "--permission-mode",
+      "dontAsk"
+    ],
+    "forbidden_env": [
+      "ANTHROPIC_API_KEY"
+    ],
+    "login": {
+      "argv": [
+        "claude",
+        "auth",
+        "status",
+        "--json"
+      ],
+      "expect_json": {
+        "authMethod": "claude.ai",
+        "apiProvider": "firstParty"
+      }
+    }
+  }
+}

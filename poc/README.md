@@ -32,6 +32,7 @@
 | `poc-13/` | PoC-13 的 hook（`hook.py`）、自訂 channel（`channel.py`），以及三組設定：hooks 注入（`settings.inject.json`）、`asyncRewake`（`settings.rewake.json`）、自訂 channel（`settings.channel.json` 與 `mcp.channel.json`）。 |
 | `scripts/prepare-poc-13.sh` | 把 PoC-13 的一組設定裝進測試 repo，或移除。 |
 | `scripts/poc-13-send.py` | 從 session 外部投遞一則 PoC-13 的測試訊息。 |
+| `integration/` | 整合測試（計畫第 6 節）用的最小 MCP server、驅動程式與共用提示。說明與介面草案見 [integration/README.md](integration/README.md)。 |
 | `scripts/run-claude-headless.py` | 執行一次 `claude -p`，並依契約 m1-r2 寫出一筆結果紀錄。 |
 | `local/` | 本機產生的檔案（SQLite 檔、執行結果的暫存）。這個目錄不進版本控制。 |
 
